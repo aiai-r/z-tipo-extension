@@ -796,6 +796,12 @@ class TIPOScript(scripts.Script):
         nl_prompt = args.pop()
         new_all_prompts = []
         for prompt, sub_seed in zip(p.all_prompts, p.all_seeds):
+            # Stop upsampling the rest of the batch once Interrupt is pressed.
+            # Remaining items keep their original prompt; the webui stops
+            # before generating them anyway.
+            if shared.state.interrupted:
+                new_all_prompts.extend(p.all_prompts[len(new_all_prompts) :])
+                break
             # Following the image seed keeps each batch item's prompt tied to the
             # image it produces (issue #14).
             tipo_seed = int(sub_seed) if follow_generation_seed else seed + sub_seed
