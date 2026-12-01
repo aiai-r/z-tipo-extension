@@ -106,6 +106,48 @@ def on_process_timing_dropdown_changed(timing: str):
     return TIMING_INFO_TEMPLATE.format(info)
 
 
+PRESET_FILE = os.path.join(ext_dir, "tipo_presets.json")
+PRESET_KEYS = [
+    "timing",
+    "tag_length",
+    "nl_length",
+    "ban_tags",
+    "format_selected",
+    "format",
+    "temperature",
+    "top_p",
+    "top_k",
+    "model",
+    "gguf_cpu",
+    "no_formatting",
+]
+
+
+def read_presets():
+    if not os.path.isfile(PRESET_FILE):
+        return {}
+    with open(PRESET_FILE, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_preset(name, *values):
+    name = name.strip()
+    if not name:
+        return gr.update()
+    presets = read_presets()
+    presets[name] = dict(zip(PRESET_KEYS, values))
+    with open(PRESET_FILE, "w", encoding="utf-8") as f:
+        json.dump(presets, f, ensure_ascii=False, indent=2)
+    return gr.update(choices=list(presets.keys()), value=name)
+
+
+def load_preset(name):
+    preset = read_presets().get(name)
+    if preset is None:
+        return [gr.update() for _ in PRESET_KEYS]
+    return [preset.get(key, gr.update()) for key in PRESET_KEYS]
+
+
 def apply_strength(tag_map, strength_map, strength_map_nl, break_map):
     for cate in tag_map:
         new_list = []
@@ -373,11 +415,14 @@ class TIPOScript(scripts.Script):
                                 placeholder="<|extended|>. <|general|>",
                             )
                             format_dropdown.change(
-                                lambda x: gr.update(
-                                    visible=x == "custom",
-                                    value=TIPO_DEFAULT_FORMAT.get(
-                                        x, next(iter(TIPO_DEFAULT_FORMAT.values()))
-                                    ),
+                                # Keep the textarea as-is for "custom" so a loaded
+                                # preset's custom format is not overwritten.
+                                lambda x: (
+                                    gr.update(visible=True)
+                                    if x == "custom"
+                                    else gr.update(
+                                        visible=False, value=TIPO_DEFAULT_FORMAT[x]
+                                    )
                                 ),
                                 inputs=format_dropdown,
                                 outputs=format_textarea,
@@ -445,6 +490,25 @@ class TIPOScript(scripts.Script):
                                     outputs=[process_timing_md],
                                 )
 
+                            with gr.Group():
+                                with gr.Row():
+                                    preset_dropdown = gr.Dropdown(
+                                        label="Preset",
+                                        choices=list(read_presets().keys()),
+                                        value=None,
+                                        scale=3,
+                                    )
+                                    preset_load_btn = gr.Button(
+                                        value="Load", size="sm", scale=1
+                                    )
+                                with gr.Row():
+                                    preset_name_textbox = gr.Textbox(
+                                        label="Preset name", scale=3
+                                    )
+                                    preset_save_btn = gr.Button(
+                                        value="Save", size="sm", scale=1
+                                    )
+
                         with gr.Column():
                             gr.Markdown(RECOMMEND_MARKDOWN)
                             model_dropdown = gr.Dropdown(
@@ -482,6 +546,37 @@ class TIPOScript(scripts.Script):
                             )
 
         aspect_ratio_place_holder = gr.Number(value=1.0, visible=False)
+
+        # Same order as PRESET_KEYS.
+        preset_components = [
+            process_timing_dropdown,
+            tag_length_radio,
+            nl_length_radio,
+            ban_tags_textbox,
+            format_dropdown,
+            format_textarea,
+            temperature_slider,
+            top_p_slider,
+            top_k_slider,
+            model_dropdown,
+            gguf_use_cpu,
+            no_formatting,
+        ]
+        preset_save_btn.click(
+            save_preset,
+            inputs=[preset_name_textbox, *preset_components],
+            outputs=[preset_dropdown],
+        )
+        preset_load_btn.click(
+            load_preset,
+            inputs=[preset_dropdown],
+            outputs=preset_components,
+        )
+        # Pick up presets saved from the other tab (txt2img / img2img).
+        preset_dropdown.focus(
+            lambda: gr.update(choices=list(read_presets().keys())),
+            outputs=[preset_dropdown],
+        )
 
         prompt_gen.click(
             self.prompt_gen_only,
