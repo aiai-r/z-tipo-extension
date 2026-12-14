@@ -776,13 +776,15 @@ class TIPOScript(scripts.Script):
         if not is_enabled:
             return
 
-        if getattr(p, "_ad_inner", False):
-            # ADetailer re-runs the pipeline for each detected region; the prompt
-            # was already upsampled by the outer generation, so skip it here.
+        # ADetailer calls before_process/process again on a copy of p after each
+        # batch (to reset scripts such as ControlNet). The copy carries this flag,
+        # so the prompts are not upsampled a second time.
+        if getattr(p, "_tipo_done", False):
             return
 
         if process_timing != PROCESSING_TIMING["AFTER"]:
             return
+        p._tipo_done = True
 
         self.original_prompt = p.all_prompts
         self.original_hr_prompt = getattr(p, "all_hr_prompts", None)
@@ -843,13 +845,15 @@ class TIPOScript(scripts.Script):
         if not is_enabled:
             return
 
-        if getattr(p, "_ad_inner", False):
-            # ADetailer re-runs the pipeline for each detected region; the prompt
-            # was already upsampled by the outer generation, so skip it here.
+        # ADetailer calls before_process/process again on a copy of p after each
+        # batch (to reset scripts such as ControlNet). The copy carries this flag,
+        # so the prompts are not upsampled a second time.
+        if getattr(p, "_tipo_done", False):
             return
 
         if process_timing != PROCESSING_TIMING["BEFORE"]:
             return
+        p._tipo_done = True
 
         self.original_prompt = p.prompt
         self.original_hr_prompt = p.hr_prompt
