@@ -776,6 +776,11 @@ class TIPOScript(scripts.Script):
         if not is_enabled:
             return
 
+        if getattr(p, "_ad_inner", False):
+            # ADetailer re-runs the pipeline for each detected region; the prompt
+            # was already upsampled by the outer generation, so skip it here.
+            return
+
         if process_timing != PROCESSING_TIMING["AFTER"]:
             return
 
@@ -836,6 +841,11 @@ class TIPOScript(scripts.Script):
         """This method will be called before sd-dynamic-prompts and the styles are applied."""
 
         if not is_enabled:
+            return
+
+        if getattr(p, "_ad_inner", False):
+            # ADetailer re-runs the pipeline for each detected region; the prompt
+            # was already upsampled by the outer generation, so skip it here.
             return
 
         if process_timing != PROCESSING_TIMING["BEFORE"]:
